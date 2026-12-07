@@ -62,7 +62,8 @@ Trying an example
 -----------------
 
 Choose **Import…** and pick an example, then go to **Generate** and press
-**Generate**. The examples range from *Simple: color × size* to *Stroop sessions
-(Nest, Repeat, Merge)*.
+**Generate**. Most examples show one feature, such as *Crossing*, *Derived
+factor within a trial*, *Constraints*, *Nest*, *Repeat* or *Merge*. *Nest within
+a Nest* and *Nest, Repeat and Merge* combine several.
 
 Importing replaces the current design. Use **Save .py** first to keep it.

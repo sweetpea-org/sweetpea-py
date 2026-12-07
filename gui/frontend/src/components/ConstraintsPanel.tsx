@@ -1,23 +1,30 @@
-import { BLOCK_LABELS, allBlocks, findFactor, setsRuns, updateBlock, type Block, type Constraint, type Model } from "../model";
+import {
+  BLOCK_LABELS, allBlocks, findFactor, setsRuns, updateBlock, withLevels, type Block, type Constraint, type Model,
+} from "../model";
 
 type Props = { model: Model; onChange: (model: Model) => void };
 type Field = "k" | "factor" | "level" | "anyLevel" | "index" | "trials" | "factors" | "optional";
 
-const TYPES: Record<string, { label: string; help: string; fields: Field[] }> = {
-  AtMostKInARow: { label: "At most K in a row", help: "A level (or any level of a factor) never repeats more than K trials in a row.", fields: ["k", "factor", "anyLevel"] },
-  AtLeastKInARow: { label: "At least K in a row", help: "Whenever the level appears, it runs for at least K trials.", fields: ["k", "factor", "anyLevel"] },
+// `relax`: what loosening does to the constraints SweetPea's Relax accepts.
+const TYPES: Record<string, { label: string; help: string; fields: Field[]; relax?: string }> = {
+  AtMostKInARow: { label: "At most K in a row", help: "A level (or any level of a factor) never repeats more than K trials in a row.", fields: ["k", "factor", "anyLevel"],
+    relax: "If the design has no solution, K may rise by up to this many." },
+  AtLeastKInARow: { label: "At least K in a row", help: "Whenever the level appears, it runs for at least K trials.", fields: ["k", "factor", "anyLevel"],
+    relax: "If the design has no solution, K may drop by up to this many." },
   ExactlyKInARow: { label: "Exactly K in a row", help: "Whenever the level appears, it runs for exactly K trials.", fields: ["k", "factor", "anyLevel"] },
-  ExactlyK: { label: "Exactly K times", help: "The level appears exactly K times in each sequence.", fields: ["k", "factor", "level"] },
+  ExactlyK: { label: "Exactly K times", help: "The level appears exactly K times in each sequence.", fields: ["k", "factor", "level"],
+    relax: "K may change by up to this many to fit the sequence that Cover all combinations sizes." },
   Exclude: { label: "Exclude a level", help: "The level never appears; trials that would produce it are left out.", fields: ["factor", "level"] },
   Pin: { label: "Pin a trial", help: "The trial at a position always has this level (0 is the first trial, -1 the last).", fields: ["index", "factor", "level"] },
   MinimumTrials: { label: "Minimum trials", help: "Each sequence has at least this many trials; the crossing repeats to fill them.", fields: ["trials"] },
   CoverAllCombinations: { label: "Cover all combinations", help: "Every combination of these factors' levels appears, sizing the sequence to fit. Optional factors are given up if needed.", fields: ["factors", "optional"] },
-  LatinSquare: { label: "Latin square", help: "With N levels, every N trials include every level of each factor, and each run of N trials takes a different combination.", fields: ["factors"] },
+  LatinSquare: { label: "Latin square", help: "With N levels, every N trials include every level of each factor, and each run of N trials takes a different combination.", fields: ["factors"],
+    relax: "If the design has no solution, up to this many participants may leave the pattern." },
   Sequential: { label: "Sequential", help: "The factor's levels appear in their listed order, starting over after the last.", fields: ["factor"] },
 };
 
 function blank(type: string, model: Model, crossed: string[]): Constraint {
-  const factor = model.factors[0];
+  const factor = withLevels(model.factors)[0];
   const level = factor?.levels[0]?.name ?? null;
   const fields = TYPES[type].fields;
   return {
@@ -36,10 +43,10 @@ function blank(type: string, model: Model, crossed: string[]): Constraint {
 function FactorChecks({ model, chosen, onChange }: { model: Model; chosen: string[]; onChange: (names: string[]) => void }) {
   return (
     <span className="checks">
-      {model.factors.map((f) => (
+      {withLevels(model.factors).map((f) => (
         <label key={f.name} className="check">
           <input type="checkbox" checked={chosen.includes(f.name)}
-            onChange={() => onChange(model.factors.map((g) => g.name)
+            onChange={() => onChange(withLevels(model.factors).map((g) => g.name)
               .filter((n) => (n === f.name) !== chosen.includes(n)))} />
           {f.name}
         </label>
@@ -54,7 +61,7 @@ function ConstraintCard({ model, constraint: c, onChange, onRemove }: {
   onChange: (c: Constraint) => void;
   onRemove: () => void;
 }) {
-  const { label, help, fields } = TYPES[c.type];
+  const { label, help, fields, relax } = TYPES[c.type];
   const levels = findFactor(model, c.factor)?.levels ?? [];
   // K and a trial count start at 1; a pinned trial may count back from the end, so it can be negative.
   const number = (key: "k" | "index" | "trials") => {
@@ -81,7 +88,7 @@ function ConstraintCard({ model, constraint: c, onChange, onRemove }: {
             Factor
             <select value={c.factor} onChange={(e) => onChange({ ...c, factor: e.target.value,
               level: c.level === null ? null : findFactor(model, e.target.value)?.levels[0]?.name ?? null })}>
-              {model.factors.map((f) => <option key={f.name}>{f.name}</option>)}
+              {withLevels(model.factors).map((f) => <option key={f.name}>{f.name}</option>)}
             </select>
           </label>
         )}
@@ -100,10 +107,25 @@ function ConstraintCard({ model, constraint: c, onChange, onRemove }: {
         {fields.includes("optional") && (
           <div>Optional <FactorChecks model={model} chosen={c.optional!} onChange={(optional) => onChange({ ...c, optional })} /></div>
         )}
+        {relax && (
+          <label className="lag" title={`${relax} 0 keeps the constraint as it is. A design can loosen one constraint.`}>
+            Allow loosening by
+            <input type="number" min={0} value={c.relax ?? 0}
+              onChange={(e) => onChange({ ...c, relax: Math.max(0, Math.round(Number(e.target.value))) || undefined })} />
+          </label>
+        )}
       </div>
+      {c.relax && c.type !== "ExactlyK" && model.sampler !== "IterateGen" && (
+        <p className="hint">Loosening only happens with the IterateGen sampler, chosen on the Generate step.</p>
+      )}
     </article>
   );
 }
+
+// Constraints left out of a Nest's or Repeat's menu: across everything inside, an excluded crossed
+// level or a count other than the one the runs already give has no solution, and coverage and a
+// Latin square are already decided by the blocks inside.
+const NOT_ACROSS_RUNS = ["Exclude", "ExactlyK", "CoverAllCombinations", "LatinSquare"];
 
 export function scopeNote(block: Block): string {
   return block.type === "cross"
@@ -123,10 +145,12 @@ export function ConstraintList({ model, block, onChange }: Props & { block: Bloc
           onChange={(next) => set(block.constraints.map((d, j) => (j === i ? next : d)))}
           onRemove={() => set(block.constraints.filter((_, j) => j !== i))} />
       ))}
-      <select className="add" value="" disabled={model.factors.length === 0} title="Add a constraint to this block"
+      <select className="add" value="" disabled={withLevels(model.factors).length === 0} title="Add a constraint to this block"
         onChange={(e) => set([...block.constraints, blank(e.target.value, model, crossed)])}>
         <option value="" hidden disabled>+ Constraint…</option>
-        {Object.entries(TYPES).filter(([type]) => !setsRuns(block, { type })).map(([type, t]) =>
+        {Object.entries(TYPES)
+          .filter(([type]) => !((block.type === "nest" || block.type === "repeat") && NOT_ACROSS_RUNS.includes(type)))
+          .map(([type, t]) =>
           <option key={type} value={type} title={t.help}>{t.label}</option>)}
       </select>
     </div>

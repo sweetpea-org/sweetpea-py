@@ -19,8 +19,8 @@ part of the drawing to open that block on the Blocks step.
 number of trials. The strip at the bottom has a tick for each trial.
 
 **Nest: a frame.** The outer block frames the inner block. The frame's header
-shows the outer block's name and a chip for each combination it holds, here
-*morning* and *afternoon*. Everything inside runs once for each chip. The band
+shows the outer block's name and, after **Levels:**, a chip for each
+combination it holds, here *morning* and *afternoon*. Everything inside runs once for each chip. The band
 at the bottom of the frame belongs to the Nest: its name, its trials, and the
 constraints that apply across all of them.
 

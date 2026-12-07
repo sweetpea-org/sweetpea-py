@@ -9,6 +9,11 @@ from typing import Dict, List, Set
 from sweetpea._internal.main import __all__ as SWEETPEA_NAMES
 
 RESERVED = {"experiments", "sweetpea"} | set(SWEETPEA_NAMES)
+# The parameters of each built-in distribution a continuous factor may draw from.
+DISTRIBUTIONS = {"Uniform": ["low", "high"], "Gaussian": ["mean", "sigma"], "Exponential": ["rate"],
+                 "LogNormal": ["mean", "sigma"]}
+# The constraints SweetPea's Relax accepts.
+RELAXABLE = {"AtMostKInARow", "AtLeastKInARow", "ExactlyK", "LatinSquare"}
 
 
 def generate(model: dict) -> str:
@@ -103,11 +108,19 @@ def _weighted(text: str, weight: int) -> str:
 
 
 def _factor(factor: dict, var: Dict[str, str]) -> str:
+    if factor["kind"] == "continuous":
+        return "{} = ContinuousFactor({}, distribution={})".format(
+            var[factor["name"]], _literal(factor["name"]), _distribution(factor["distribution"]))
     head = "{} = Factor({}, [".format(var[factor["name"]], _literal(factor["name"]))
     if factor["kind"] == "basic":
         return head + ", ".join(_basic_level(l) for l in factor["levels"]) + "])"
     levels = "".join("    {},\n".format(_derived_level(factor, l, var)) for l in factor["levels"])
     return head + "\n" + levels + "])"
+
+
+def _distribution(d: dict) -> str:
+    params = ", ".join("{}={!r}".format(p, d["params"][p]) for p in DISTRIBUTIONS[d["type"]])
+    return "{}Distribution({})".format(d["type"], params)
 
 
 def _basic_level(level: dict) -> str:
@@ -210,6 +223,11 @@ def _level_ref(ref: dict, var: Dict[str, str]) -> str:
 
 
 def _constraint(c: dict, var: Dict[str, str]) -> str:
+    text = _bare_constraint(c, var)
+    return "Relax({}, by={})".format(text, c["relax"]) if c.get("relax") else text
+
+
+def _bare_constraint(c: dict, var: Dict[str, str]) -> str:
     kind = c["type"]
     if kind in ("AtMostKInARow", "AtLeastKInARow", "ExactlyKInARow", "ExactlyK"):
         return "{}({}, {})".format(kind, c["k"], _level_ref(c, var))

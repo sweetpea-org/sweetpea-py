@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type Row } from "../api";
-import { SAMPLERS, type Check, type Model } from "../model";
+import { SAMPLERS, allBlocks, type Check, type Model } from "../model";
 import { download } from "./FileMenu";
 
 type Props = {
@@ -9,7 +9,7 @@ type Props = {
   onChange: (model: Model) => void;
   onSample: (rows: Row[] | null) => void;
 };
-type Result = { sequences: Row[][]; log: string; columns: string[] };
+type Result = { sequences: Row[][]; log: string; relaxed: string[]; columns: string[] };
 
 const cell = (value: unknown) => {
   const text = value === null || value === undefined ? "" : String(value);
@@ -65,6 +65,11 @@ export default function GeneratePanel({ model, check, onChange, onSample }: Prop
   // };
 
   const rows = result?.sequences[shown] ?? [];
+  // Continuous values are shown to 3 decimals; the CSV keeps them in full.
+  const continuous = new Set(model.factors.filter((f) => f.kind === "continuous").map((f) => f.name));
+  const shownValue = (column: string, value: Row[string]) =>
+    continuous.has(column) && typeof value === "number" ? value.toFixed(3) : value ?? "—";
+  const loosenedBySolver = allBlocks(model.block).some((b) => b.constraints.some((c) => c.relax && c.type !== "ExactlyK"));
 
   return (
     <div className="generate-panel">
@@ -84,6 +89,9 @@ export default function GeneratePanel({ model, check, onChange, onSample }: Prop
           title={check.error ? "Fix the design's problem first" : "Run the solver and show the sequences"}>
           {running ? "Generating…" : "Generate"}
         </button>
+        {loosenedBySolver && model.sampler !== "IterateGen" && (
+          <span className="hint">A constraint may be loosened, but only the IterateGen sampler does so.</span>
+        )}
         {result && result.sequences.length > 0 && (
           <button title="Save every sequence in one CSV file, with sequence and trial numbers"
             onClick={() => download("experiment.csv", toCsv(result.columns, result.sequences), "text/csv")}>
@@ -96,6 +104,11 @@ export default function GeneratePanel({ model, check, onChange, onSample }: Prop
 
       {result && (
         <>
+          {result.relaxed.length > 0 && (
+            <div className="banner warning">
+              SweetPea loosened a constraint to find these sequences: {result.relaxed.join(" ")}
+            </div>
+          )}
           {result.sequences.length === 0 ? (
             <div className="banner warning">The solver found no answer (UNSAT). Try changing the design, for example by loosening or removing a constraint. The solver’s report is below.</div>
           ) : (
@@ -121,7 +134,7 @@ export default function GeneratePanel({ model, check, onChange, onSample }: Prop
                     <tr key={t}>
                       <td className="hint">{t + 1}</td>
                       {result.columns.map((c) => (
-                        <td key={c}>{row[c] ?? "—"}</td>
+                        <td key={c}>{shownValue(c, row[c])}</td>
                       ))}
                     </tr>
                   ))}

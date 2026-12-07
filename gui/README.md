@@ -129,8 +129,19 @@ In the Designer, rules are typed as the Python expression of the lambda, such
 as `color == word` or `color in ("red", "blue") and response[0] != response[-1]`.
 The text is parsed in the browser into a rule and never run.
 
+A **continuous factor** has `"kind": "continuous"`, no levels, and a built-in
+distribution: `{"name": "rt", "kind": "continuous", "levels": [],
+"distribution": {"type": "Gaussian", "params": {"mean": 0.5, "sigma": 0.1}}}`
+is `ContinuousFactor("rt", distribution=GaussianDistribution(mean=0.5, sigma=0.1))`.
+The types are `Uniform` (`low`, `high`), `Gaussian` and `LogNormal` (`mean`,
+`sigma`), and `Exponential` (`rate`). It can be in a block's design but not
+crossed, constrained or derived from. `CustomDistribution` is not read.
+
 **Constraints** carry a `type` and the fields of that constraint:
 `k` (`AtMostKInARow`, `AtLeastKInARow`, `ExactlyKInARow`, `ExactlyK`),
 `factor` and `level` (`level: null` means the whole factor), `index` (`Pin`),
 `trials` (`MinimumTrials`), `factors` (`LatinSquare`, `CoverAllCombinations`),
-and `optional` (`CoverAllCombinations`).
+and `optional` (`CoverAllCombinations`). `relax: n` on `AtMostKInARow`,
+`AtLeastKInARow`, `ExactlyK` or `LatinSquare` writes it as `Relax(constraint, by=n)`;
+a design may relax one constraint. Sampling returns the concessions SweetPea
+made as `relaxed`.

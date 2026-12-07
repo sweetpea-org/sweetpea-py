@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
-  TEMPLATES, defaultRule, dropFactor, lagOf, leaves, renameFactor, renameLevel, ruleUses, uniqueName, updateBlock, usages,
+  DISTRIBUTIONS, TEMPLATES, defaultRule, dropFactor, lagOf, leaves, renameFactor, renameLevel, ruleUses, uniqueName,
+  updateBlock, usages, withLevels,
   type Factor, type LeafBlock, type Level, type Model,
 } from "../model";
 import { MAX_ROWS, rowCount, toConditions, toEnumeration, withLag } from "../conditions";
@@ -41,11 +42,37 @@ function Weight({ level, onChange }: { level: Level; onChange: (weight: number) 
   );
 }
 
+function DistributionFields({ factor, onChange }: { factor: Factor; onChange: (f: Factor) => void }) {
+  const d = factor.distribution!;
+  return (
+    <>
+      <div className="derivation">
+        <span>Drawn from</span>
+        <select value={d.type} title="The distribution each trial's value is drawn from"
+          onChange={(e) => onChange({ ...factor, distribution: { type: e.target.value, params: { ...DISTRIBUTIONS[e.target.value].params } } })}>
+          {Object.entries(DISTRIBUTIONS).map(([type, t]) => <option key={type} value={type}>{t.label}</option>)}
+        </select>
+        {Object.keys(DISTRIBUTIONS[d.type].params).map((p) => (
+          <label key={p} className="lag" title={`The distribution's ${p}`}>
+            {p} =
+            <input type="number" step="any" value={d.params[p]}
+              onChange={(e) => onChange({ ...factor, distribution: { ...d, params: { ...d.params, [p]: Number(e.target.value) } } })} />
+          </label>
+        ))}
+      </div>
+      <p className="hint">
+        Each trial gets a new value. A continuous factor can be in a block's design, but it can't be crossed, constrained,
+        or used by a derived factor.
+      </p>
+    </>
+  );
+}
+
 function FactorCard({ model, index, onChange }: Props & { index: number }) {
   const [collapsed, setCollapsed] = useState(false);
   const factor = model.factors[index];
   const levelNames = factor.levels.map((l) => l.name);
-  const earlier = model.factors.slice(0, index).map((f) => f.name);
+  const earlier = withLevels(model.factors.slice(0, index)).map((f) => f.name);
 
   const update = (f: Factor) => onChange({ ...model, factors: model.factors.map((g, i) => (i === index ? f : g)) });
   const updateLevel = (i: number, l: Level) => update({ ...factor, levels: factor.levels.map((m, j) => (j === i ? l : m)) });
@@ -60,7 +87,8 @@ function FactorCard({ model, index, onChange }: Props & { index: number }) {
     onChange(dropFactor(model, factor.name));
   }
 
-  const derived = factor.kind !== "basic";
+  const continuous = factor.kind === "continuous";
+  const derived = factor.kind === "within" || factor.kind === "transition";
   const enumerated = factor.define === "enumerate";
   const lag = lagOf(factor);
 
@@ -109,15 +137,15 @@ function FactorCard({ model, index, onChange }: Props & { index: number }) {
         <CommitInput className="factor-name" value={factor.name}
           validate={nameTaken(model.factors.map((f) => f.name).filter((n) => n !== factor.name))}
           onCommit={(name) => onChange(renameFactor(model, factor.name, name))} />
-        <span className="badge">{derived ? "Derived factor" : "Factor"}</span>
-        {collapsed && <span className="hint">{factor.levels.length} levels</span>}
+        <span className="badge">{derived ? "Derived factor" : continuous ? "Continuous factor" : "Factor"}</span>
+        {collapsed && !continuous && <span className="hint">{factor.levels.length} levels</span>}
         {!leaves(model.block).some((b) => b.design.includes(factor.name)) && (
           <span className="badge warning" title="Add it to a block's design on the Blocks step to include it in trials">
             Not in any block
           </span>
         )}
         <span className="card-actions">
-          <button className="small add" title="Add a level to this factor" onClick={addLevel}>+ Level</button>
+          {!continuous && <button className="small add" title="Add a level to this factor" onClick={addLevel}>+ Level</button>}
           <button className="small collapse" aria-expanded={!collapsed}
             title={collapsed ? "Show this factor's levels" : "Hide this factor's levels"}
             onClick={() => setCollapsed(!collapsed)}>
@@ -127,7 +155,7 @@ function FactorCard({ model, index, onChange }: Props & { index: number }) {
         </span>
       </header>
 
-      {collapsed ? null : !derived ? (
+      {collapsed ? null : continuous ? <DistributionFields factor={factor} onChange={update} /> : !derived ? (
         factor.levels.length === 0 ? <p className="hint">No levels yet. Add one with + level.</p> : (
           <table className="level-table">
             <thead>
@@ -182,18 +210,18 @@ function FactorCard({ model, index, onChange }: Props & { index: number }) {
           </div>
           <div className="define-switch" role="group" aria-label="Define levels by">
             <span>Define levels by</span>
-            <button className={enumerated ? "small" : "small on"} aria-pressed={!enumerated}
-              title="Give each level a condition written in Python, such as color == word"
-              onClick={() => enumerated && update(toConditions(factor))}>
-              Function
-            </button>
             <button className={enumerated ? "small on" : "small"} aria-pressed={enumerated}
               disabled={!enumerated && rows > MAX_ROWS}
               title={!enumerated && rows > MAX_ROWS
                 ? `Too many combinations to list (${rows}; at most ${MAX_ROWS})`
                 : "Choose the level for every combination of the inputs' levels"}
               onClick={() => !enumerated && update(toEnumeration(factor, model))}>
-              Enumerate
+              Enumeration
+            </button>
+            <button className={enumerated ? "small" : "small on"} aria-pressed={!enumerated}
+              title="Give each level a condition written in Python, such as color == word"
+              onClick={() => enumerated && update(toConditions(factor))}>
+              Expression
             </button>
           </div>
           <div className="derived-levels">
@@ -247,7 +275,9 @@ export default function FactorsPanel({ model, onChange }: Props) {
 
   function addDerived(key: string) {
     const template = TEMPLATES[key];
-    const factor = template.make(model, names.slice(0, template.inputs));
+    const made = template.make(model, withLevels(model.factors).slice(0, template.inputs).map((f) => f.name));
+    // New derived factors start as an enumeration, unless their inputs have too many combinations to list.
+    const factor = rowCount(made, model) <= MAX_ROWS ? toEnumeration(made, model) : made;
     add({ ...factor, name: uniqueName(names, factor.name) });
   }
 
@@ -255,17 +285,22 @@ export default function FactorsPanel({ model, onChange }: Props) {
     <div className="factors-panel">
       <p className="intro">
         Factors are the variables of an experiment; their levels vary from trial to trial. A{" "}
-        <strong>derived factor</strong> is computed from other factors. The block structure decides how levels are
-        combined and ordered across trials.
+        <strong>derived factor</strong> is computed from other factors, and a <strong>continuous factor</strong> takes a
+        number drawn from a distribution. The block structure decides how levels are combined and ordered across trials.
       </p>
       <div className="add-bar">
         <button className="add" title="A factor whose levels you list yourself"
           onClick={() => add({ name: uniqueName(names, "factor"), kind: "basic", levels: [] })}>
           + Factor
         </button>
-        <button className="add" disabled={names.length === 0} title="A factor whose levels follow from other factors"
-          onClick={() => addDerived("custom")}>
+        <button className="add" disabled={withLevels(model.factors).length === 0}
+          title="A factor whose levels follow from other factors" onClick={() => addDerived("custom")}>
           + Derived factor
+        </button>
+        <button className="add" title="A factor with a number on each trial, drawn from a distribution"
+          onClick={() => add({ name: uniqueName(names, "continuous"), kind: "continuous", levels: [],
+            distribution: { type: "Gaussian", params: { ...DISTRIBUTIONS.Gaussian.params } } })}>
+          + Continuous factor
         </button>
         {/* Templates for common derived factors, kept for later:
         <select value="" onChange={(e) => addDerived(e.target.value)}>

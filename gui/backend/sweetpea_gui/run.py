@@ -9,7 +9,7 @@ import sweetpea
 from sweetpea._internal.main import __all__ as SWEETPEA_NAMES
 
 from .codegen import definitions, post_order
-from .validate import explain, pin_problems, problems
+from .validate import concession, explain, pin_problems, problems
 
 
 def _blocks(model: dict) -> Dict[str, Any]:
@@ -60,4 +60,9 @@ def synthesize(model: dict) -> dict:
             experiments = sweetpea.synthesize_trials(block, model["samples"], getattr(sweetpea, model["sampler"]))
     except Exception as e:
         raise DesignError(explain(e, model)) from e
-    return {"sequences": sweetpea.experiments_to_dicts(block, experiments), "log": log.getvalue()}
+    # Rows are built from the experiments directly, since experiments_to_dicts leaves out continuous factors.
+    names = [f["name"] for f in model["factors"]]
+    sequences = [[{n: e[n][t] for n in names if n in e} for t in range(len(next(iter(e.values()), [])))]
+                 for e in experiments]
+    return {"sequences": sequences, "log": log.getvalue(),
+            "relaxed": [concession(m) for m in block.applied_relaxations]}
