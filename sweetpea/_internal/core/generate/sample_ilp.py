@@ -14,7 +14,7 @@ def sample_ilp_iterate(count: int,
                     support: int,
                     generation_requests: List[GenerationRequest],
                     ) -> List[Solution]:
-    with temporary_cnf_file(Path('.'), '.opb') as opb_file:
+    with temporary_cnf_file(suffix='.opb') as opb_file:
         combine_and_save_opb(opb_file, initial_cnf, support, generation_requests)
         print("Running Gurobi...")
         solutions = compute_solutions(opb_file, support, count)
@@ -41,7 +41,7 @@ def compute_solutions(filename: Path,
                 solutions = []
             if count == 0:
                 return solutions
-            model = gp.read(filename.name, env)
+            model = gp.read(str(filename), env)
             model.optimize()
             
             # TODO: Look into more error codes?

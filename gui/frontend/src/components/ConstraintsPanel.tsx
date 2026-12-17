@@ -123,9 +123,10 @@ function ConstraintCard({ model, constraint: c, onChange, onRemove }: {
 }
 
 // Constraints left out of a Nest's or Repeat's menu: across everything inside, an excluded crossed
-// level or a count other than the one the runs already give has no solution, and coverage and a
-// Latin square are already decided by the blocks inside.
-const NOT_ACROSS_RUNS = ["Exclude", "ExactlyK", "CoverAllCombinations", "LatinSquare"];
+// level or a count other than the one the runs already give has no solution, and a Latin square is
+// already decided by the blocks inside. Coverage stays: it can span runs, such as color × word × task
+// over two runs of a block that crosses only color × word and color × task.
+const NOT_ACROSS_RUNS = ["Exclude", "ExactlyK", "LatinSquare"];
 
 export function scopeNote(block: Block): string {
   return block.type === "cross"

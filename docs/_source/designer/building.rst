@@ -158,9 +158,15 @@ constraint. Except for *Exactly K times*, loosening only happens with the
 **IterateGen** sampler, since the others can't tell that a design has no
 solution.
 
-A Nest's or Repeat's menu leaves out *Exactly K times*, *Exclude a level*,
-*Cover all combinations* and *Latin square*. Across everything inside, these
-either have no solution or are already decided by the blocks inside.
+A Nest's or Repeat's menu leaves out *Exactly K times*, *Exclude a level* and
+*Latin square*. Across everything inside, these either have no solution or are
+already decided by the blocks inside.
+
+*Cover all combinations* on a Nest or Repeat covers its combinations across all
+runs together. For example, a block that crosses color × word and color × task
+can be repeated with *Cover all combinations* of color, word and task: each run
+balances its own pairs, and the two runs together hold every color, word and
+task combination once.
 
 See :ref:`constraints` for full definitions.
 

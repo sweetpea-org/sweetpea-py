@@ -318,8 +318,8 @@ using :func:`.synthesize_trials`. Print generated trials using
 .. function:: sweetpea.tabulate_experiments(block=None, experiments, factors=None, trials=None)
 
    Tabulates the number of times each crossing combination occurs in
-   each sequence of `experiments`, and prints a summary in a
-   human-readable format. This function might be used to check that
+   each sequence of `experiments`, prints a summary in a
+   human-readable format, and returns the same tables. This function might be used to check that
    :func:`.synthesize_trials` produces an expected distirbution, for
    example.
    
@@ -340,6 +340,12 @@ using :func:`.synthesize_trials`. Print generated trials using
    :type factors: List[Factor]
    :param trials: the indices of trials to tabulate, defaults to all trials
    :type trials: List[int]
+   :returns: the printed tables, one per sequence. Each is a dictionary with
+             a list per factor of the level in each combination, then
+             ``"frequency"`` (how many trials have that combination) and
+             ``"proportion"`` (that count over the number of trials
+             tabulated, from 0 to 1)
+   :rtype: List[Dict[str, list]]
 
 .. function:: sweetpea.save_experiments_csv(block, experiments, file_prefix)
 

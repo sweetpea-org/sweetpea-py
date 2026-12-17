@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from enum import Enum, auto
 from io import TextIOWrapper
 from pathlib import Path
+from tempfile import gettempdir
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional
 from uuid import uuid4 as generate_uuid
 
@@ -26,10 +27,13 @@ JSONDict = Dict[str, Any]
 
 
 @contextmanager
-def temporary_cnf_file(base_path: Path = Path('.'), suffix: str = ".cnf") -> Iterator[Path]:
-    """Returns a :class:`pathlib.Path` to a new, local file in the directory of
-    the given path with a ``.cnf`` suffix. When used as a context manager
-    (recommended), the file will be deleted when it leaves the context scope.
+def temporary_cnf_file(base_path: Path = Path(gettempdir()), suffix: str = ".cnf") -> Iterator[Path]:
+    """Returns a :class:`pathlib.Path` to a new file in the directory of the
+    given path, by default the system's temporary folder, with a ``.cnf``
+    suffix. When used as a context manager (recommended), the file will be
+    deleted when it leaves the context scope. A run that is killed skips that
+    cleanup, which is why the default is the temporary folder rather than the
+    working directory.
     """
     cnf_file = base_path / Path(str(generate_uuid())).with_suffix(suffix)
     try:
