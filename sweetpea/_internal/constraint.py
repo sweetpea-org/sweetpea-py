@@ -349,7 +349,8 @@ class Derivation(Constraint):
                             ok = False
                             break
                     else:
-                        new_x = x + ((t + delta) * window.stride * get_trial_size(x) + 1)
+                        # The stride spaces the windows; the start offset shifts them all once.
+                        new_x = x + ((t * window.stride + delta) * get_trial_size(x) + 1)
                         if new_x <= 0:
                             ok = False
                             break

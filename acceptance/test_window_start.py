@@ -84,3 +84,21 @@ def test_window_early_start_regression2():
     r_experiments = synthesize_trials(block, 10, RandomGen)
     assert len(i_experiments) == 8
     assert len(r_experiments) == 8
+
+def test_late_start_with_stride_in_a_counting_constraint():
+    # The pair across each boundary of 3-trial mini-blocks: trials (2, 3), (5, 6), (8, 9), (11, 12).
+    color = Factor("color", ["red", "blue"])
+    pairs = [(a, b) for a in ["red", "blue"] for b in ["red", "blue"]]
+    seam = Factor("seam", [DerivedLevel("{}->{}".format(a, b),
+                                        Window(lambda c, a=a, b=b: c[-1] == a and c[0] == b, [color], 2, 3, 3))
+                           for a, b in pairs])
+    block = CrossBlock([color, seam], [color],
+                       [MinimumTrials(15)] + [ExactlyK(1, (seam, "{}->{}".format(a, b))) for a, b in pairs])
+
+    experiments = synthesize_trials(block, 5, CMSGen)
+
+    assert len(experiments) == 5
+    for e in experiments:
+        boundaries = ["{}->{}".format(e["color"][i - 1], e["color"][i]) for i in range(3, 15, 3)]
+        assert [s for s in e["seam"] if s] == boundaries
+        assert sorted(boundaries) == sorted("{}->{}".format(a, b) for a, b in pairs)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import {
-  BLOCK_LABELS, blockNameProblem, newLeaf, runs, uniqueBlockName, unwrapBlock, updateBlock, withRuns, wrapBlock,
+  BLOCK_LABELS, blockNameProblem, newLeaf, runs, uniqueBlockName, unwrapBlock, updateBlock, withLevels, withRuns, wrapBlock,
   type Alignment, type Block, type Check, type LeafBlock, type Mode, type Model, type Wrapper,
 } from "../model";
 import CommitInput from "./CommitInput";
@@ -80,7 +80,7 @@ function LeafBody({ model, block, onChange }: Props & { block: LeafBlock }) {
             Crossing{block.crossings.length > 1 ? ` ${i + 1}` : ""}
           </span>
           <span className="checks" title="Tick the factors to cross: every combination of their levels appears in each run">
-            {model.factors.map((f) => (
+            {withLevels(model.factors).map((f) => (
               <label key={f.name} className="check">
                 <input type="checkbox" checked={crossing.includes(f.name)} onChange={() => toggleCrossed(i, f.name)} />
                 {f.name}

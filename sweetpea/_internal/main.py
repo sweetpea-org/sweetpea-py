@@ -225,10 +225,10 @@ def _get_column_widths(data):
 def tabulate_experiments(block: Optional[Block] = None,
                          experiments: Optional[List[Dict]] = None,
                          factors: Optional[List[Factor]] = None,
-                         trials: Optional[List[int]] = None):
+                         trials: Optional[List[int]] = None) -> List[Dict[str, list]]:
     """Tabulates and prints the given experiments in a human-friendly form.
     Outputs a table that shows the absolute and relative frequencies of
-    combinations of factor levels.
+    combinations of factor levels, and returns the same tables.
 
     :param experiments:
         A list of experiments as :class:`dicts <dict>`. These are produced by
@@ -246,6 +246,12 @@ def tabulate_experiments(block: Optional[Block] = None,
         An optional :class:`list` of :class:`ints <int>` that specifies the indices of trials to
         be tabulated with the same indices being applied for every sequence. The paramater's
         default is to include all trials in the tabulation.
+
+    :returns:
+        One :class:`dict` per experiment, with a list per factor of the level in
+        each combination, then ``"frequency"`` (how many trials have that
+        combination) and ``"proportion"`` (that count over the number of trials
+        tabulated, from 0 to 1).
     """
     if factors is None and block is None:
         raise RuntimeError("tabulate_experiments: expected a `block` or `factors` argument")
@@ -258,10 +264,13 @@ def tabulate_experiments(block: Optional[Block] = None,
     if experiments is None:
         raise RuntimeError("tabulate_experiments: need experiments")
 
+    tables: List[Dict[str, list]] = []
     for exp_idx, e in enumerate(experiments):
         tabulation: Dict[str, List[str]] = dict()
         frequency_list = list()
         proportion_list = list()
+        counts: List[int] = []
+        shares: List[float] = []
         levels: List[List[str]] = list()
 
         if trials is None:
@@ -300,9 +309,12 @@ def tabulate_experiments(block: Optional[Block] = None,
 
             proportion = frequency / num_trials
 
+            counts.append(frequency)
+            shares.append(proportion)
             frequency_list.append(str(frequency))
             proportion_list.append(str(proportion * 100) + '%')
 
+        tables.append(dict(tabulation, frequency=counts, proportion=shares))
         tabulation["frequency"] = frequency_list
         tabulation["proportion"] = proportion_list
 
@@ -326,6 +338,8 @@ def tabulate_experiments(block: Optional[Block] = None,
         strs = [list(map(lambda v: name + " " + v, values)) for (name, values) in tabulation.items()]
         transposed = list(map(list, zip(*strs)))
         print(reduce(lambda a, b: a + format_str.format(*b), transposed, ''))
+
+    return tables
 
 
 def _experiments_to_csv(experiments: List[dict],

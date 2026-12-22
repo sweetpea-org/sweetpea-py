@@ -252,7 +252,7 @@ def call_unigen_cli(input_file: Path,
     
     if use_cmsgen:
         with temporary_cnf_file(suffix=".out") as output_file:
-            command.append("--samplefile="+output_file.name)
+            command.append("--samplefile="+str(output_file))
             result = run(command, capture_output=True)
             with open(output_file, 'r') as output:
                 samples = output.read()

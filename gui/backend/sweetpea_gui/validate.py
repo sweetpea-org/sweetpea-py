@@ -8,7 +8,7 @@ would otherwise fail with an internal error or report them in code terms.
 import re
 from typing import Dict, List, Set
 
-from .codegen import enumeration_keys, post_order
+from .codegen import DISTRIBUTIONS, RELAXABLE, enumeration_keys, post_order
 
 K_TYPES = {"AtMostKInARow", "AtLeastKInARow", "ExactlyKInARow", "ExactlyK"}
 # Exceptions that come from inside SweetPea rather than from its own checks.
@@ -50,7 +50,14 @@ def problems(model: dict) -> List[str]:
     factors: Dict[str, dict] = {f["name"]: f for f in model["factors"]}
     found: List[str] = []
 
+    continuous = {f["name"] for f in model["factors"] if f["kind"] == "continuous"}
     for f in model["factors"]:
+        if f["kind"] == "continuous":
+            found.extend(_distribution_problems(f))
+            continue
+        for n in [n for n in f.get("inputs", []) if n in continuous]:
+            found.append("{} is computed from {}, a continuous factor. Derived factors can only be based on "
+                         "factors with levels.".format(_q(f["name"]), _q(n)))
         if f["kind"] == "transition" and not (isinstance(f.get("lag", 1), int) and f.get("lag", 1) >= 1):
             found.append("{} compares across trials, so its lag must be a whole number of trials, "
                          "1 or more.".format(_q(f["name"])))
@@ -72,9 +79,12 @@ def problems(model: dict) -> List[str]:
         if block["type"] == "cross":
             design = set(block["design"])
             for crossing in block["crossings"]:
+                for n in [n for n in crossing if n in continuous]:
+                    found.append("Block {} crosses {}, a continuous factor. A continuous factor can be in a "
+                                 "block's design, but not crossed.".format(name, _q(n)))
                 for missing in [n for n in crossing if n not in design]:
                     found.append("Block {} crosses {} but doesn't include it in its design.".format(name, _q(missing)))
-            for derived in [factors[n] for n in block["design"] if n in factors and factors[n]["kind"] != "basic"]:
+            for derived in [factors[n] for n in block["design"] if n in factors and factors[n]["kind"] in ("within", "transition")]:
                 missing = [n for n in derived["inputs"] if n not in design]
                 if missing:
                     found.append("Block {} includes {}, which is computed from {}. Add {} to the block's design too."
@@ -87,7 +97,28 @@ def problems(model: dict) -> List[str]:
                 found.append("{} is crossed in both the outer and the inner block of nest {}. Cross it in only one of them."
                              .format(_q(both), name))
         found.extend(_constraint_problems(block, factors))
+    relaxed = [c for b in post_order(model["block"]) for c in b["constraints"] if c.get("relax")]
+    if len(relaxed) > 1:
+        found.append("Only one constraint in a design can be loosened, but {} are: {}. Keep one.".format(
+            len(relaxed), ", ".join(_describe(c) for c in relaxed)))
     return found
+
+
+def _distribution_problems(factor: dict) -> List[str]:
+    """Parameters a built-in distribution can't sample from."""
+    d = factor.get("distribution") or {}
+    params = d.get("params", {})
+    if d.get("type") not in DISTRIBUTIONS or not all(
+            isinstance(params.get(p), (int, float)) and not isinstance(params.get(p), bool) for p in DISTRIBUTIONS[d["type"]]):
+        return ["{} needs a distribution with a number for each setting.".format(_q(factor["name"]))]
+    name = _q(factor["name"])
+    if d["type"] == "Uniform" and params["low"] >= params["high"]:
+        return ["{}: the uniform distribution's low must be below its high.".format(name)]
+    if params.get("sigma", 1) <= 0:
+        return ["{}: sigma must be above 0.".format(name)]
+    if params.get("rate", 1) <= 0:
+        return ["{}: the exponential distribution's rate must be above 0.".format(name)]
+    return []
 
 
 def _enumeration_problems(factor: dict, factors: Dict[str, dict]) -> List[str]:
@@ -127,6 +158,12 @@ def _constraint_problems(block: dict, factors: Dict[str, dict]) -> List[str]:
         if c.get("factor") in factors and level is not None \
                 and level not in [l["name"] for l in factors[c["factor"]]["levels"]]:
             found.append("{}: {} has no level {}. Choose one of its levels.".format(where, _q(c["factor"]), _q(level)))
+        for n in [n for n in named if n in factors and factors[n]["kind"] == "continuous"]:
+            found.append("{}: {} is a continuous factor, which constraints can't refer to.".format(where, _q(n)))
+        if c.get("relax") is not None and not (c["type"] in RELAXABLE and isinstance(c["relax"], int)
+                                               and c["relax"] >= 1):
+            found.append("{}: it can be loosened by a whole number, 1 or more, and only if it is “At most K in a "
+                         "row”, “At least K in a row”, “Exactly K times” or “Latin square”.".format(where))
         if c["type"] in K_TYPES and c.get("k", 1) < 1:
             found.append("{}: K must be at least 1. To rule a level out entirely, use “Exclude a level”.".format(where))
         if c["type"] == "MinimumTrials" and c.get("trials", 1) < 1:
@@ -152,6 +189,12 @@ def pin_problems(model: dict, nodes: Dict[str, dict]) -> List[str]:
                 found.append("The constraint “Pin trial {}” in block {}: the block has {} trials, so use 0 to {}, "
                              "or -1 for the last.".format(c["index"], _q(block["name"]), trials, trials - 1))
     return found
+
+
+def concession(message: str) -> str:
+    """SweetPea's note on a loosened constraint, with the constraint named as the GUI names it."""
+    names = re.compile(r"\b({})\b".format("|".join(LABELS)))
+    return names.sub(lambda m: _q(LABELS[m.group(1)].format(k="K", index="", trials="")), message)
 
 
 def explain(error: Exception, model: dict) -> str:

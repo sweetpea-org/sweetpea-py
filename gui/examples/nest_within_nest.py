@@ -1,5 +1,5 @@
 """
-Nested sessions: days, then sessions within each day, then A x B trials.
+Nest within a Nest: days, then sessions within each day, then A x B trials.
 
 Each day is held constant for two sessions, and each session for one run of
 every A x B combination: 16 trials. The constraint on the sessions Nest keeps

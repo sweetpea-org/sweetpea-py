@@ -8,12 +8,27 @@ export type Rule =
   | { any: Rule[] }
   | { not: Rule };
 
-export type Kind = "basic" | "within" | "transition";
+export type Kind = "basic" | "within" | "transition" | "continuous";
 // A derived level has a condition (`rule`; null for "otherwise"), or, in a factor defined by
 // enumeration, the combinations of its inputs' levels where it applies (`combos`).
 export type Level = { name: Value; weight: number; rule?: Rule | null; combos?: Value[][] };
+// A continuous factor's value on each trial is drawn from one of SweetPea's built-in distributions.
+export type Distribution = { type: string; params: Record<string, number> };
 // `lag`: how many trials back a "transition" factor looks; 1 (the previous trial) when absent.
-export type Factor = { name: string; kind: Kind; inputs?: string[]; lag?: number; define?: "enumerate"; levels: Level[] };
+export type Factor = {
+  name: string; kind: Kind; inputs?: string[]; lag?: number; define?: "enumerate"; distribution?: Distribution; levels: Level[];
+};
+
+/** Each built-in distribution's parameters, with the values a new one starts with. */
+export const DISTRIBUTIONS: Record<string, { label: string; params: Record<string, number> }> = {
+  Uniform: { label: "Uniform", params: { low: 0, high: 1 } },
+  Gaussian: { label: "Gaussian (normal)", params: { mean: 0, sigma: 1 } },
+  Exponential: { label: "Exponential", params: { rate: 1 } },
+  LogNormal: { label: "Log-normal", params: { mean: 0, sigma: 1 } },
+};
+
+/** Factors with levels, which can be crossed, constrained and derived from; continuous ones can't. */
+export const withLevels = (factors: Factor[]) => factors.filter((f) => f.kind !== "continuous");
 
 /** How many trials back a derived factor looks: 0 within a trial. */
 export const lagOf = (f: Factor) => (f.kind === "transition" ? f.lag ?? 1 : 0);
@@ -27,6 +42,8 @@ export type Constraint = {
   trials?: number;
   factors?: string[];
   optional?: string[];
+  // How far SweetPea may loosen the constraint when the design has no solution; absent when it may not.
+  relax?: number;
 };
 
 export type Mode = "weight" | "repeat" | "equal";
@@ -123,9 +140,10 @@ export function runs(block: RepeatBlock, nodes: Record<string, BlockSize> | unde
   return Math.ceil((total.trials - child.preamble) / (child.trials - child.preamble));
 }
 
-/** Whether a constraint is a Repeat's run count, which is shown as "Repeats n times" rather
- * than as a constraint. */
-export const setsRuns = (block: Block, c: Constraint) => block.type === "repeat" && c.type === "MinimumTrials";
+/** The constraint that holds a Repeat's run count: its first MinimumTrials, which is shown as
+ * "Repeats n times" rather than as a constraint. Any later MinimumTrials is an ordinary constraint. */
+const runCount = (block: Block) => (block.type === "repeat" ? block.constraints.find((c) => c.type === "MinimumTrials") : undefined);
+export const setsRuns = (block: Block, c: Constraint) => c === runCount(block);
 
 /** The Repeat set to run its block `count` times. SweetPea's Repeat has no count: it repeats
  * its block until the sequence has MinimumTrials trials, so the count becomes that minimum. */
@@ -133,7 +151,7 @@ export function withRuns(block: RepeatBlock, count: number, nodes: Record<string
   const child = nodes?.[block.block.name];
   if (!child) return block;
   const minimum: Constraint = { type: "MinimumTrials", trials: child.preamble + count * (child.trials - child.preamble) };
-  const others = block.constraints.filter((c) => c.type !== "MinimumTrials");
+  const others = block.constraints.filter((c) => c !== runCount(block));
   return { ...block, constraints: [minimum, ...others] };
 }
 

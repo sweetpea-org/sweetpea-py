@@ -5,8 +5,12 @@ import { crossingTitle, runs, setsRuns, type Block, type BlockSize, type Constra
 // Above this many trials, ticks would be thinner than a pixel.
 const MAX_TICKS = 120;
 
-/** A constraint in a few words, such as "session in order". */
+/** A constraint in a few words, such as "session in order", with how far it may be loosened. */
 function describe(c: Constraint): string {
+  return c.relax ? `${words(c)} (may loosen by ${c.relax})` : words(c);
+}
+
+function words(c: Constraint): string {
   const ref = c.level === null || c.level === undefined ? c.factor : `${c.factor} = ${c.level}`;
   const factors = (c.factors ?? []).join(", ");
   switch (c.type) {
@@ -64,6 +68,7 @@ function Combinations({ crossing, factors }: { crossing: string[]; factors: Fact
   const all = levels.reduce<string[]>((acc, names) => acc.flatMap((a) => names.map((n) => (a ? `${a} × ${n}` : n))), [""]);
   return (
     <span className="d-chips">
+      <span className="d-note">Levels:</span>
       {all.slice(0, MAX_CHIPS).map((c) => <span key={c} className="d-chip">{c}</span>)}
       {all.length > MAX_CHIPS && <span className="d-note">+{all.length - MAX_CHIPS} more</span>}
     </span>

@@ -29,10 +29,14 @@ as whether a trial is congruent.
 - **Compare values: Within the same trial (lag = 0)** looks at one trial.
   **Across trials** also looks back: **Lag = 1** is the previous trial, as for
   repeat and switch trials, and **Lag = 2** is two trials back.
-- **Define levels by** chooses how each level is decided: **Function** or
-  **Enumerate**. Switching converts the levels from one way to the other.
+- **Define levels by** chooses how each level is decided: **Enumeration** or
+  **Expression**. Switching converts the levels from one way to the other.
 
-With **Function**, a level set to **When** applies if its condition holds, and
+With **Enumeration**, a table lists every combination of the inputs' levels, and
+you choose the level for each. A combination set to *None* never occurs.
+Enumeration is offered when there are at most 64 combinations.
+
+With **Expression**, a level set to **When** applies if its condition holds, and
 one set to **Otherwise** applies when no other level does. A factor can have one *Otherwise* level.
 A condition is written in Python, the same as in the code pane. Suggestions
 appear as you type; press Enter to apply it.
@@ -45,11 +49,14 @@ appear as you type; press Enter to apply it.
   is a repeat.
 - Combine conditions with ``and``, ``or`` and ``not``.
 
-With **Enumerate**, a table lists every combination of the inputs' levels, and
-you choose the level for each. A combination set to *None* never occurs.
-Enumerate is offered when there are at most 64 combinations.
-
 Renaming a factor or a level updates every place that uses it.
+
+**+ Continuous factor** adds a factor that takes a number on every trial,
+such as a fixation time. **Drawn from** chooses the distribution: *Uniform*
+(between *low* and *high*), *Gaussian (normal)* or *Log-normal* (*mean* and
+*sigma*), or *Exponential* (*rate*). A continuous factor can be in a block's
+design, but it can't be crossed, constrained, or used by a derived factor. The
+Generate step shows its values to three decimals; the CSV has them in full.
 
 A factor only appears in trials if a block includes it. New factors join the
 first block; a factor in no block is marked *Not in any block*.
@@ -125,8 +132,9 @@ Pin a trial
    last.
 
 Minimum trials
-   Each sequence has at least this many trials. A Repeat has no *Minimum
-   trials* of its own: its **Repeats [n] times** box sets it.
+   Each sequence has at least this many trials. On a Repeat, the **Repeats [n]
+   times** box sets the number of runs; a *Minimum trials* added there as well
+   can make the Repeat run more times.
 
 Cover all combinations
    Every combination of these factors' levels appears, and the sequence is
@@ -139,6 +147,26 @@ Latin square
 Sequential
    The factor's levels appear in their listed order, starting over after the
    last.
+
+**Allow loosening by** appears on *At most K in a row*, *At least K in a row*,
+*Exactly K times* and *Latin square*. If the design has no solution, SweetPea
+may loosen that constraint by up to this many steps: K rises for *At most*,
+drops for *At least*, and changes to fit for *Exactly K times* when *Cover all
+combinations* sizes the block; for a Latin square, that many participants may
+leave the pattern. 0 keeps the constraint as written. A design can loosen one
+constraint. Except for *Exactly K times*, loosening only happens with the
+**IterateGen** sampler, since the others can't tell that a design has no
+solution.
+
+A Nest's or Repeat's menu leaves out *Exactly K times*, *Exclude a level* and
+*Latin square*. Across everything inside, these either have no solution or are
+already decided by the blocks inside.
+
+*Cover all combinations* on a Nest or Repeat covers its combinations across all
+runs together. For example, a block that crosses color × word and color × task
+can be repeated with *Cover all combinations* of color, word and task: each run
+balances its own pairs, and the two runs together hold every color, word and
+task combination once.
 
 See :ref:`constraints` for full definitions.
 
@@ -155,6 +183,9 @@ See :ref:`constraints` for full definitions.
 Choose how many **Sequences** to make and a **Sampler**, then press
 **Generate**. Each sequence appears as a table of trials. **Download CSV** saves
 all sequences in one file, with a sequence and a trial number on each row.
+
+If SweetPea loosened a constraint, a note above the sequences says which one
+and by how much.
 
 If no sequence fits the design, the Designer reports that the solver found no
 answer (UNSAT). Loosen or remove a constraint and try again. **Solver report**

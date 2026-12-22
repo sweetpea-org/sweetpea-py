@@ -248,7 +248,7 @@ def test_design_mistakes_are_explained_in_gui_terms(mutate, expected):
 
 
 def test_nest_crossing_a_factor_twice_is_explained():
-    model = parse_program((EXAMPLES.parent / "gui" / "examples" / "nested_sessions.py").read_text())
+    model = parse_program((EXAMPLES.parent / "gui" / "examples" / "nest_within_nest.py").read_text())
     model["block"]["inner"]["inner"].update(design=["A", "B", "session"], crossings=[["A", "B", "session"]])
     assert "“session” is crossed in both the outer and the inner block" in check(model)["error"]
 
@@ -374,3 +374,55 @@ block = CrossBlock([color, warm], [color], [])
     assert 'lambda color: color in ("red", "green")' in code
     assert 'lambda color: color not in ("red", "green")' in code
     assert parse_program(code) == model
+
+
+CONTINUOUS_AND_RELAX = """
+color = Factor("color", [Level("red", 3), "blue"])
+rt = ContinuousFactor("rt", distribution=GaussianDistribution(mean=0.5, sigma=0.1))
+wait = ContinuousFactor("wait", distribution=ExponentialDistribution(2))
+block = CrossBlock([color, rt, wait], [color], [MinimumTrials(8), Relax(AtMostKInARow(1, (color, "red")), by=2)])
+experiments = synthesize_trials(block, 1, IterateGen)
+"""
+
+
+def test_continuous_factors_and_relax_read_back_as_the_same_design():
+    model = model_of(CONTINUOUS_AND_RELAX)
+    assert model["factors"][2] == {"name": "wait", "kind": "continuous", "levels": [],
+                                   "distribution": {"type": "Exponential", "params": {"rate": 2}}}
+    assert model["block"]["constraints"][1]["relax"] == 2
+    assert parse_program(generate(model)) == model
+
+
+def test_sequences_carry_continuous_values_and_report_the_loosened_constraint():
+    result = synthesize(model_of(CONTINUOUS_AND_RELAX))
+    assert all(isinstance(row["rt"], float) for row in result["sequences"][0])
+    assert result["relaxed"] == ["“At most K in a row” for 'color red' relaxed from 1 to 2, "
+                                 "as the solver found no solution otherwise."]
+
+
+def test_custom_distributions_are_not_read():
+    with pytest.raises(Unsupported, match="not a CustomDistribution"):
+        model_of('x = ContinuousFactor("x", distribution=CustomDistribution(lambda: 1))\n')
+
+
+def _cross_continuous(m):
+    m["block"]["crossings"] = [["color", "rt"]]
+
+
+def _relax_two(m):
+    m["block"]["constraints"].append({"type": "LatinSquare", "factors": ["color"], "relax": 1})
+
+
+@pytest.mark.parametrize("mutate, expected", [
+    (lambda m: m["factors"][1]["distribution"]["params"].update(sigma=0), "“rt”: sigma must be above 0"),
+    (_cross_continuous, "“rt”, a continuous factor. A continuous factor can be in a block's design, but not crossed"),
+    (lambda m: m["block"]["constraints"].append({"type": "Pin", "index": 0, "factor": "rt", "level": None}),
+     "“rt” is a continuous factor, which constraints can't refer to"),
+    (_relax_two, "Only one constraint in a design can be loosened, but 2 are"),
+    (lambda m: m["block"]["constraints"].append({"type": "Pin", "index": 0, "factor": "color", "level": "red",
+                                                 "relax": 1}), "it can be loosened by a whole number"),
+])
+def test_continuous_and_relax_mistakes_are_explained(mutate, expected):
+    model = model_of(CONTINUOUS_AND_RELAX)
+    mutate(model)
+    assert expected in check(model)["error"]

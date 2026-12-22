@@ -4,7 +4,8 @@ export type Row = Record<string, string | number | null>;
 export type Rendered = { code: string; check: Check };
 export type Parsed = { model: Model; check: Check } | { error: string; line: number | null };
 export type Example = { title: string; description: string; code: string };
-export type Sampled = { sequences: Row[][]; log: string } | { error: string };
+// `relaxed`: how SweetPea loosened a constraint to find a solution, if it did.
+export type Sampled = { sequences: Row[][]; log: string; relaxed: string[] } | { error: string };
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {

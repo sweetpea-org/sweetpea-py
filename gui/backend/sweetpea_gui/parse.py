@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from sweetpea import AlignmentMode, RepeatMode
 
-from .codegen import enumeration_keys, lag, post_order
+from .codegen import DISTRIBUTIONS, RELAXABLE, enumeration_keys, lag, post_order
 
 SAMPLERS = ["CMSGen", "IterateGen", "RandomGen"]
 ENUMS = {"RepeatMode": RepeatMode, "AlignmentMode": AlignmentMode}
@@ -47,12 +47,16 @@ class Sampler:
         self.name = name
 
 
+class Distribution(dict):
+    """A built-in distribution, as the model stores it: its type and parameters."""
+
+
 class Block(dict):
     """A block in the design; a dict, so the model serializes as JSON."""
 
 
 def _is_constraint(value: Any) -> bool:
-    return isinstance(value, dict) and not isinstance(value, Block)
+    return isinstance(value, dict) and not isinstance(value, (Block, Distribution))
 
 
 def parse_program(source: str) -> dict:
@@ -262,6 +266,29 @@ class _Program:
             else {"name": name, "kind": "basic", "levels": [self.basic_level(node, l) for l in levels]}
         return FactorRef(name)
 
+    def call_ContinuousFactor(self, node):
+        a = self.arguments(node, ["name", "initial_levels", "distribution"], initial_levels=None, distribution=None)
+        if a["initial_levels"] is not None or not isinstance(a["distribution"], Distribution):
+            raise Unsupported(node, "the GUI reads a ContinuousFactor with a name and a distribution")
+        if a["name"] in self.factors:
+            raise Unsupported(node, "factor {} is defined twice".format(a["name"]))
+        self.factors[a["name"]] = {"name": a["name"], "kind": "continuous", "distribution": dict(a["distribution"]),
+                                   "levels": []}
+        return FactorRef(a["name"])
+
+    def distribution(self, node):
+        kind = node.func.id[:-len("Distribution")]
+        a = self.arguments(node, DISTRIBUTIONS[kind])
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in a.values()):
+            raise Unsupported(node, "a distribution's parameters must be numbers")
+        return Distribution(type=kind, params=a)
+
+    call_UniformDistribution = call_GaussianDistribution = call_ExponentialDistribution =         call_LogNormalDistribution = distribution
+
+    def call_CustomDistribution(self, node):
+        raise Unsupported(node, "the GUI shows the Uniform, Gaussian, Exponential and LogNormal distributions, "
+                                "not a CustomDistribution")
+
     def basic_level(self, node, level):
         if isinstance(level, LevelSpec):
             return {"name": level.name, "weight": level.weight}
@@ -402,6 +429,14 @@ class _Program:
         return dict(type=node.func.id, k=a["k"], **self.level_ref(node, a["level"], True))
 
     call_AtMostKInARow = call_AtLeastKInARow = call_ExactlyKInARow = call_ExactlyK = k_constraint
+
+    def call_Relax(self, node):
+        a = self.arguments(node, ["constraint", "by"])
+        if not (_is_constraint(a["constraint"]) and a["constraint"].get("type") in RELAXABLE):
+            raise Unsupported(node, "Relax takes one of {}".format(", ".join(sorted(RELAXABLE))))
+        if not (isinstance(a["by"], int) and not isinstance(a["by"], bool) and a["by"] >= 1):
+            raise Unsupported(node, "Relax's by must be a whole number, 1 or more")
+        return dict(a["constraint"], relax=a["by"])
 
     def call_Exclude(self, node):
         a = self.arguments(node, ["level"])
